@@ -20,6 +20,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ToastProvider";
 import { CHILE_LOCATIONS } from "@/lib/chile-locations";
+import {
+  analyzeProductTextForModeration,
+  combineProductModerationResults,
+} from "@/lib/moderation";
+import { moderateProductImages } from "@/lib/image-moderation";
 import SellerStores from "@/components/profile/SellerStores";
 import BuyerPurchases from "@/components/profile/BuyerPurchases";
 import SellerPickupOrders from "@/components/profile/SellerPickupOrders";
@@ -298,6 +303,15 @@ function ProfilePageContent() {
     }
 
     setSavingProductId(product.id);
+    const categoryName = productCategories.find((category) => category.id === productDraft.categoryId)?.name ?? null;
+    const textReview = analyzeProductTextForModeration({
+      title: productDraft.name,
+      description: productDraft.description,
+      categoryName,
+      tags: [],
+    });
+    const imageReview = await moderateProductImages({ imageUrls: product.images ?? [] });
+    const moderationReview = combineProductModerationResults(textReview, imageReview);
     const offerEndsAt = isAuction || parsedDiscountPrice === null
       ? null
       : productDraft.renewOffer || !product.offer_ends_at
@@ -315,6 +329,10 @@ function ProfilePageContent() {
         discount_price: parsedDiscountPrice,
         offer_ends_at: offerEndsAt,
         ...(isAuction ? { starting_price: parsedPrice } : {}),
+        moderation_status: moderationReview.moderationStatus,
+        moderation_reason: moderationReview.reason,
+        moderated_at: null,
+        moderated_by: null,
       })
       .eq("id", product.id)
       .eq("seller_id", user.id);
@@ -323,6 +341,30 @@ function ProfilePageContent() {
     if (error) {
       setProductSaveError(error.message);
       return;
+    }
+
+    const recordedSignals = moderationReview.signals.filter(
+      (signal) => signal.result !== "clear" || signal.detector === "image",
+    );
+    let detectionWarning = "";
+    if (recordedSignals.length > 0) {
+      const { error: detectionError } = await supabase.from("product_detection_results").insert(
+        recordedSignals.map((signal) => ({
+          product_id: product.id,
+          detector_type: signal.detector,
+          risk_category: signal.category,
+          result: signal.detector === "text" && signal.result === "matched"
+            ? moderationReview.moderationStatus
+            : signal.result,
+          reason: signal.reason,
+          match_score: signal.score ?? null,
+          detector_version: signal.detectorVersion ?? "text-v1",
+        })),
+      );
+      if (detectionError) {
+        console.error("No se pudieron guardar las detecciones del producto editado:", detectionError.message);
+        detectionWarning = " No se pudo guardar el detalle de las detecciones.";
+      }
     }
 
     setSellerProducts((currentProducts) => currentProducts.map((currentProduct) => currentProduct.id === product.id
@@ -335,10 +377,18 @@ function ProfilePageContent() {
           stock: parsedStock,
           discount_price: parsedDiscountPrice,
           offer_ends_at: offerEndsAt,
-            ...(isAuction ? { starting_price: parsedPrice } : {}),
+          ...(isAuction ? { starting_price: parsedPrice } : {}),
+          moderation_status: moderationReview.moderationStatus,
+          moderation_reason: moderationReview.reason,
+          moderated_at: null,
         }
       : currentProduct));
-    setProductSaveMessage("Los cambios del producto se guardaron.");
+    const moderationMessage = moderationReview.moderationStatus === "approved"
+      ? "Los cambios del producto se guardaron."
+      : moderationReview.moderationStatus === "flagged"
+        ? "Los cambios se guardaron; el producto quedó oculto y fue enviado a revisión prioritaria."
+        : "Los cambios se guardaron; el producto quedó oculto y pendiente de revisión manual.";
+    setProductSaveMessage(`${moderationMessage}${detectionWarning}`);
     setEditingProductId(null);
     setProductDraft(null);
   };

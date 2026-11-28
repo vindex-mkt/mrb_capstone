@@ -23,6 +23,17 @@ export type ProductModerationResult = {
   }>;
 };
 
+export type ImageModerationResult = {
+  flagged: boolean;
+  label: string | null;
+  score: number;
+  scores: Record<string, number>;
+};
+
+export type ImageModerationBatch =
+  | { available: true; results: ImageModerationResult[] }
+  | { available: false; reason: string };
+
 export const RISK_KEYWORDS: Record<string, string[]> = {
   weapon: [
     "arma",
@@ -198,6 +209,62 @@ export function analyzeProductTextForModeration({
     moderationStatus: "approved",
     reason: "No se detectaron parámetros de riesgo.",
     signals: [toSignal("text", "safe", "clear", "No se detectaron parámetros de riesgo.", "text-v1")],
+  };
+}
+
+export function combineProductModerationResults(
+  textResult: ProductModerationResult,
+  imageResult: ImageModerationBatch,
+): ProductModerationResult {
+  if (imageResult.available && imageResult.results.length === 0) return textResult;
+
+  const imageSignals: ProductModerationResult["signals"] = imageResult.available
+    ? imageResult.results.map((result) => {
+        const category = result.label ?? "safe";
+        const reason = result.flagged
+          ? `Imagen sospechosa: ${category} (score ${result.score.toFixed(2)}).`
+          : `Imagen sin detecciones sobre el umbral (score máximo ${result.score.toFixed(2)}).`;
+        return {
+          detector: "image",
+          category,
+          result: result.flagged ? "matched" : "clear",
+          reason,
+          score: result.score,
+          detectorVersion: "siglip2-base-patch16-224",
+        };
+      })
+    : [{
+        detector: "image",
+        category: "automatic_verification_unavailable",
+        result: "review",
+        reason: imageResult.reason,
+        detectorVersion: "siglip2-base-patch16-224",
+      }];
+
+  const textReasons = textResult.signals
+    .filter((signal) => signal.detector === "text" && signal.result === "matched")
+    .map((signal) => signal.reason);
+  const imageReasons = imageSignals
+    .filter((signal) => signal.result !== "clear")
+    .map((signal) => signal.reason);
+  const reasons = [
+    ...(textReasons.length > 0 ? textReasons : textResult.moderationStatus !== "approved" && textResult.reason
+      ? [textResult.reason]
+      : []),
+    ...imageReasons,
+  ];
+
+  const moderationStatus: ModerationStatus = textResult.moderationStatus === "flagged"
+    ? "flagged"
+    : textResult.moderationStatus !== "approved"
+      || imageSignals.some((signal) => signal.result === "matched" || signal.result === "review")
+      ? "pending_review"
+      : "approved";
+
+  return {
+    moderationStatus,
+    reason: reasons.length > 0 ? reasons.join(" ") : textResult.reason,
+    signals: [...textResult.signals, ...imageSignals],
   };
 }
 
