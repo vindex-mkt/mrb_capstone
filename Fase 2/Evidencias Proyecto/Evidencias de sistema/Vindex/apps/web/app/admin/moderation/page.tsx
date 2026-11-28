@@ -111,18 +111,7 @@ export default function ModerationAdminPage() {
       if (error) {
         showToast(`No se pudo cargar la cola de moderación: ${error.message}`, "error");
       } else {
-        const priority: Record<ModerationStatus, number> = {
-          flagged: 0,
-          pending_review: 1,
-          rejected: 2,
-          approved: 3,
-        };
-        setProducts(
-          ((data ?? []) as ProductReview[]).sort((first, second) =>
-            priority[first.moderation_status] - priority[second.moderation_status]
-            || (first.created_at ?? "").localeCompare(second.created_at ?? ""),
-          ),
-        );
+        setProducts((data ?? []) as ProductReview[]);
       }
       setLoading(false);
     };
