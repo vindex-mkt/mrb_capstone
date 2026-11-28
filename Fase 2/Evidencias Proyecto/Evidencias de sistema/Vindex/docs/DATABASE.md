@@ -4,6 +4,8 @@ Vindex utiliza PostgreSQL mediante Supabase como fuente principal de persistenci
 
 El esquema completo versionado se encuentra en [supabase_schema.md](./supabase_schema.md). Las políticas RLS y las funciones deben verificarse en el proyecto Supabase configurado; las vistas o RPC remotas pueden diferir si una migración no fue aplicada.
 
+La migración [`20261128193600_fix_product_unpublish_trigger_permissions.sql`](../supabase/migrations/20261128193600_fix_product_unpublish_trigger_permissions.sql) corrige los permisos del trigger que protege las publicaciones destacadas. Debe aplicarse en Supabase para que el trigger pueda comprobar pagos publicitarios pendientes sin conceder acceso directo a `product_ad_transactions`; los vendedores siguen sin poder retirar una publicación mientras uno de esos pagos esté pendiente.
+
 ## Entidades principales
 
 | Entidad | Propósito |

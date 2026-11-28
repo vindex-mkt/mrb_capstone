@@ -2020,10 +2020,11 @@ $function$
 CREATE OR REPLACE FUNCTION public.prevent_untrusted_product_feature_changes()
  RETURNS trigger
  LANGUAGE plpgsql
- SET search_path TO 'public', 'pg_temp'
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-  IF current_user IN ('postgres', 'service_role') THEN
+  IF auth.role() = 'service_role' OR session_user = 'postgres' THEN
     RETURN NEW;
   END IF;
 

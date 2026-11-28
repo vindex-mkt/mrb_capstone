@@ -176,6 +176,7 @@ function ProfilePageContent() {
           .from("products")
           .select("id, name, description, category_id, price, stock, images, discount_price, offer_ends_at, is_featured, featured_until, sale_type, starting_price, current_bid, bid_increment, auction_ends_at, moderation_status, moderation_reason, moderated_at, created_at")
           .eq("seller_id", user.id)
+          .in("status", ["active", "true"])
           .order("created_at", { ascending: false }),
         supabase.from("categories").select("id, name").order("name", { ascending: true }),
       ]);
@@ -429,8 +430,12 @@ function ProfilePageContent() {
       }
       setProductSaveMessage("El producto se retiró de tus publicaciones activas.");
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Error desconocido";
-      console.error("No se pudo retirar el producto:", message);
+      const message = error instanceof Error
+        ? error.message
+        : typeof error === "object" && error !== null && "message" in error && typeof error.message === "string"
+          ? error.message
+          : "Error desconocido";
+      console.error("No se pudo retirar el producto:", error);
       setProductSaveError(`No se pudo retirar el producto: ${message}`);
     } finally {
       setDeletingProductId(null);
