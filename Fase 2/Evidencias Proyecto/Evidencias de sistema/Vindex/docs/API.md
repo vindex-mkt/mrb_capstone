@@ -1,5 +1,11 @@
 # API
 
+## Mensajería
+
+### POST /api/messages/send
+
+Requiere sesión autenticada y que el usuario sea comprador o vendedor de la conversación. Recibe `{ "conversationId": number, "content": string }`, con contenido de 1 a 4.000 caracteres. Antes de guardar el mensaje, lo clasifica con el endpoint de moderación de OpenAI (`omni-moderation-latest`) usando la variable secreta `OPENAI_KEY`. Si el resultado está marcado, responde `{ "flagged": true }`, no guarda el mensaje y el intento bloqueado solo se muestra al remitente. Si no está marcado, guarda y devuelve el mensaje. Si el servicio de moderación no está disponible o falla, el envío se rechaza para no omitir el filtro.
+
 ## Administración
 
 ### GET /api/admin/dashboard

@@ -30,7 +30,12 @@ type ChatMessage = {
   sender_id: string;
   content: string;
   created_at: string;
+  blockedReason?: string;
 };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
 
 function parseMessage(value: unknown): ChatMessage | null {
   if (typeof value !== "object" || value === null) return null;
@@ -226,10 +231,7 @@ export default function MessagesInbox({
   const appendMessage = useCallback((message: ChatMessage) => {
     setMessages((current) => {
       if (current.some((existing) => existing.id === message.id)) return current;
-      return [...current, message].sort(
-        (left, right) =>
-          new Date(left.created_at).getTime() - new Date(right.created_at).getTime(),
-      );
+      return [...current, message];
     });
     setConversations((current) => sortConversations(current.map((conversation) =>
       conversation.id === message.conversation_id
@@ -346,18 +348,36 @@ export default function MessagesInbox({
 
     setIsSending(true);
     try {
-      const { data, error } = await supabase
-        .from("messages")
-        .insert({
+      const response = await fetch("/api/messages/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversationId: activeConversationNumber,
+          content,
+        }),
+      });
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        const message = isRecord(result) && typeof result.message === "string"
+          ? result.message
+          : "No se pudo enviar el mensaje. Inténtalo nuevamente.";
+        throw new Error(message);
+      }
+
+      if (isRecord(result) && result.flagged === true) {
+        setMessages((current) => [...current, {
+          id: `blocked-${crypto.randomUUID()}`,
           conversation_id: activeConversationNumber,
           sender_id: userId,
           content,
-        })
-        .select("id, conversation_id, sender_id, content, created_at")
-        .single();
-      if (error) throw error;
+          created_at: new Date().toISOString(),
+          blockedReason: "No se envió: el mensaje fue bloqueado por el filtro de seguridad.",
+        }]);
+        setDraft("");
+        return;
+      }
 
-      const sentMessage = parseMessage(data);
+      const sentMessage = isRecord(result) ? parseMessage(result.message) : null;
       if (!sentMessage) {
         throw new Error("La base de datos devolvió un mensaje con formato inválido.");
       }
@@ -365,7 +385,10 @@ export default function MessagesInbox({
       setDraft("");
     } catch (error) {
       console.error("No se pudo enviar el mensaje:", error);
-      showToast("No se pudo enviar el mensaje. Inténtalo nuevamente.", "error");
+      showToast(
+        error instanceof Error ? error.message : "No se pudo enviar el mensaje. Inténtalo nuevamente.",
+        "error",
+      );
     } finally {
       setIsSending(false);
     }
@@ -524,16 +547,27 @@ export default function MessagesInbox({
                       <article
                         key={message.id}
                         className={`max-w-[85%] rounded-2xl px-4 py-3 sm:max-w-[75%] ${
-                          isMine
-                            ? "self-end bg-brand-600 text-white"
-                            : "self-start border border-border bg-background text-foreground"
+                          message.blockedReason
+                            ? "self-end border border-red-300 bg-red-50 text-red-900"
+                            : isMine
+                              ? "self-end bg-brand-600 text-white"
+                              : "self-start border border-border bg-background text-foreground"
                         }`}
                       >
                         <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
+                        {message.blockedReason && (
+                          <p role="status" className="mt-2 border-t border-red-300 pt-2 text-xs font-medium text-red-800">
+                            {message.blockedReason}
+                          </p>
+                        )}
                         <time
                           dateTime={message.created_at}
                           className={`mt-1 block text-right text-xs ${
-                            isMine ? "text-white/80" : "text-muted-foreground"
+                            message.blockedReason
+                              ? "text-red-700"
+                              : isMine
+                                ? "text-white/80"
+                                : "text-muted-foreground"
                           }`}
                         >
                           {formatMessageTime(message.created_at)}
