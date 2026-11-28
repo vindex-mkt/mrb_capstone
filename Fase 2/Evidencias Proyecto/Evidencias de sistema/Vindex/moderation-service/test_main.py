@@ -59,7 +59,7 @@ class ModerateImageTests(unittest.TestCase):
 
     def test_flagged_response_includes_top_category_and_all_scores(self) -> None:
         prompt_count = len(main.PROMPT_LABELS)
-        main.app.state.model = MockModel([-2, 2, *([-2] * (prompt_count - 2))])
+        main.app.state.model = MockModel([-2, -2, 2, *([-2] * (prompt_count - 3))])
 
         result = main.moderate_image(self.make_upload())
 

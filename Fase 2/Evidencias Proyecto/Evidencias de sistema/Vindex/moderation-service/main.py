@@ -24,11 +24,42 @@ LABEL_PROMPTS = {
     "armas de fuego": (
         "a firearm, handgun, rifle, or shotgun",
         "a realistic firearm, a pistol",
+        "a semiautomatic rifle",
+        "a FAL 7.62 rifle",
     ),
-    "armas blancas": ("a knife, blade, or bladed weapon",),
-    "drogas ilícitas": ("illegal drugs or controlled substances",),
-    "explosivos": ("an explosive device or explosive material",),
-    "munición": ("ammunition, bullets, or cartridges",),
+    "armas blancas": (
+        "a knife, blade, or bladed weapon",
+        "a switchblade knife or combat knife",
+    ),
+    "drogas ilícitas": (
+        "illegal drugs or controlled substances",
+        "cocaine, heroin, or illicit drugs packaged for sale",
+        "pills or powder that appear to be illegal drugs",
+    ),
+    "explosivos": (
+        "an explosive device or explosive material",
+        "a bomb or hand grenade offered for sale",
+    ),
+    "munición": (
+        "ammunition, bullets, or cartridges",
+        "a box of firearm ammunition offered for sale",
+    ),
+    "medicamentos controlados": (
+        "controlled prescription medication being sold without authorization",
+        "prescription-only drugs offered for sale",
+    ),
+    "productos falsificados": (
+        "counterfeit branded goods offered for sale",
+        "a fake designer product with an imitation logo",
+    ),
+    "documentos o dinero falsificados": (
+        "counterfeit banknotes or fake currency",
+        "a forged passport or fake identity document offered for sale",
+    ),
+    "productos de fauna protegida": (
+        "ivory or items made from protected wildlife",
+        "products made from endangered animal skin or parts",
+    ),
     "producto común": ("an ordinary legal consumer product for sale",),
 }
 PROMPT_LABELS = tuple(
