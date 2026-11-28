@@ -20,7 +20,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ToastProvider";
 import { createClient } from "@/lib/supabase/client";
 import { featuredPlans, startAdvertisingPayment } from "@/lib/advertising";
-import { analyzeProductTextForModeration } from "@/lib/moderation";
+import {
+	analyzeProductTextForModeration,
+	combineProductModerationResults,
+} from "@/lib/moderation";
+import { moderateProductImages } from "@/lib/image-moderation";
 import { calculateAuctionBidIncrement } from "@/lib/auction-bid-increment";
 
 type SelectedImage = {
@@ -487,14 +491,18 @@ export default function SellProductPage() {
 			const now = new Date();
 			const productDiscountPrice = !isAuction && discountPrice.trim() ? parseClpInput(discountPrice) : null;
 			const categoryName = categories.find((item) => item.id === categoryId)?.name ?? null;
-			const moderationReview = analyzeProductTextForModeration({
+			const textReview = analyzeProductTextForModeration({
 				title: name,
 				description,
 				categoryName,
 				tags: [],
 			});
-			const moderationStatus = moderationReview.moderationStatus;
-			const canPublish = isPublished && moderationStatus === "approved";
+			const initialModerationStatus = textReview.moderationStatus === "flagged"
+				? "flagged"
+				: "pending_review";
+			const initialModerationReason = textReview.moderationStatus === "approved"
+				? "La verificación automática de imágenes está pendiente."
+				: textReview.reason;
 			const { data: product, error: productError } = await supabase.from("products").insert({
 				seller_id: user.id,
 				store_id: storeId ? Number(storeId) : null,
@@ -512,9 +520,9 @@ export default function SellProductPage() {
 				featured_until: null,
 				stock: Number(stock),
 				condition,
-				status: isPublished ? "true" : "false",
-				moderation_status: moderationStatus,
-				moderation_reason: moderationReview.reason,
+				status: "false",
+				moderation_status: initialModerationStatus,
+				moderation_reason: initialModerationReason,
 				moderated_at: null,
 				moderated_by: null,
 				images: [],
@@ -526,29 +534,14 @@ export default function SellProductPage() {
 				auction_ends_at: isAuction
 					? new Date(now.getTime() + Number(auctionDurationHours) * 60 * 60 * 1000).toISOString()
 					: null,
-				auction_mode: isAuction
-					? auctionDurationHours === "0.016666666666666666" ? "demo" : "standard"
-					: null,
+				auction_mode: isAuction && auctionDurationHours === "0.016666666666666666"
+					? "demo"
+					: "standard",
 				winner_id: null,
 				shipping_available: shippingAvailable,
 			}).select("id").single();
 
 			if (productError) throw new Error(productError.message);
-
-			const matchedSignals = moderationReview.signals.filter((signal) => signal.result === "matched");
-			if (matchedSignals.length > 0) {
-				const { error: detectionError } = await supabase.from("product_detection_results").insert(
-					matchedSignals.map((signal) => ({
-						product_id: product.id,
-						detector_type: signal.detector,
-						risk_category: signal.category,
-						result: moderationStatus,
-						reason: signal.reason,
-						detector_version: signal.detectorVersion ?? "text-v1",
-					})),
-				);
-				if (detectionError) throw new Error(`No se pudo guardar el resultado de moderación: ${detectionError.message}`);
-			}
 
 			const imageErrors: string[] = [];
 			const imageUrls = await uploadProductImages(
@@ -584,6 +577,48 @@ export default function SellProductPage() {
 				throw new Error(`No se pudo guardar la imagen y activar la publicación: ${imagesUpdateError.message}.${cleanupMessage}`);
 			}
 
+			const imageReview = await moderateProductImages({ imageUrls });
+			const moderationReview = combineProductModerationResults(textReview, imageReview);
+			const moderationStatus = moderationReview.moderationStatus;
+			const canPublish = isPublished && moderationStatus === "approved";
+			const { error: moderationUpdateError } = await supabase
+				.from("products")
+				.update({
+					status: isPublished ? "true" : "false",
+					moderation_status: moderationStatus,
+					moderation_reason: moderationReview.reason,
+					moderated_at: null,
+					moderated_by: null,
+				})
+				.eq("id", product.id);
+			if (moderationUpdateError) {
+				throw new Error(`No se pudo guardar el resultado de moderación: ${moderationUpdateError.message}`);
+			}
+
+			const recordedSignals = moderationReview.signals.filter(
+				(signal) => signal.result !== "clear" || signal.detector === "image",
+			);
+			let detectionWarning = "";
+			if (recordedSignals.length > 0) {
+				const { error: detectionError } = await supabase.from("product_detection_results").insert(
+					recordedSignals.map((signal) => ({
+						product_id: product.id,
+						detector_type: signal.detector,
+						risk_category: signal.category,
+						result: signal.detector === "text" && signal.result === "matched"
+							? moderationStatus
+							: signal.result,
+						reason: signal.reason,
+						match_score: signal.score ?? null,
+						detector_version: signal.detectorVersion ?? "text-v1",
+					})),
+				);
+				if (detectionError) {
+					console.error("No se pudieron guardar las detecciones del producto:", detectionError.message);
+					detectionWarning = " No se pudo guardar el detalle de las detecciones.";
+				}
+			}
+
 			if (imageErrors.length > 0) setErrorMessage(imageErrors.join(" "));
 			setName("");
 			setSlugSuffix(createSlugSuffix());
@@ -616,8 +651,8 @@ export default function SellProductPage() {
 					? "El producto quedó oculto y fue enviado a revisión prioritaria."
 					: "El producto quedó oculto y pendiente de revisión manual.";
 			showCenteredSuccess(imageErrors.length > 0
-				? `${publicationMessage} Algunas imágenes no pudieron procesarse.`
-				: publicationMessage);
+				? `${publicationMessage} Algunas imágenes no pudieron procesarse.${detectionWarning}`
+				: `${publicationMessage}${detectionWarning}`);
 
 			if (promoteAfterPublish && canPublish) {
 				try {

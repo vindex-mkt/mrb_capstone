@@ -116,6 +116,8 @@ Las recargas de billetera usan una transacción Webpay Plus (no Mall) y se regis
 
 Los usuarios existen en `auth.users`. `profiles`, tiendas, órdenes y conversaciones mantienen referencias a esos usuarios o perfiles.
 
+Las detecciones generadas al publicar o editar productos se insertan desde la sesión autenticada del vendedor. Aplica `supabase/migrations/20261128182100_product_detection_results_insert_policy.sql` en Supabase para conceder `INSERT` a `authenticated` y limitarlo mediante RLS a detecciones de productos cuyo `seller_id` coincide con `auth.uid()`. La tabla no concede acceso a `anon`; las filas existentes no se exponen mediante una política de lectura.
+
 La seguridad aplicativa requiere:
 
 - Políticas RLS para carrito, órdenes, mensajes, billetera y datos privados.

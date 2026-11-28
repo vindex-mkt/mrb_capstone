@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { analyzeProductTextForModeration, isProductPubliclyVisible } from "./moderation.ts";
+import {
+  analyzeProductTextForModeration,
+  combineProductModerationResults,
+  isProductPubliclyVisible,
+} from "./moderation.ts";
 
 test("flags explicit high-risk weapon references for priority review", () => {
   const review = analyzeProductTextForModeration({
@@ -63,6 +67,36 @@ test("normalizes accents and punctuation in risk terms", () => {
   });
 
   assert.equal(review.moderationStatus, "flagged");
+});
+
+test("sends a product with a flagged image to manual review and preserves its score", () => {
+  const review = combineProductModerationResults(
+    analyzeProductTextForModeration({ title: "Producto", description: "Artículo común." }),
+    {
+      available: true,
+      results: [{
+        flagged: true,
+        label: "armas de fuego",
+        score: 0.72,
+        scores: { "armas de fuego": 0.72, "producto común": 0.12 },
+      }],
+    },
+  );
+
+  assert.equal(review.moderationStatus, "pending_review");
+  assert.match(review.reason ?? "", /armas de fuego.*0\.72/i);
+  assert.equal(review.signals.some((signal) => signal.detector === "image" && signal.score === 0.72), true);
+});
+
+test("queues a product for review when automatic image moderation is unavailable", () => {
+  const review = combineProductModerationResults(
+    analyzeProductTextForModeration({ title: "Producto", description: "Artículo común." }),
+    { available: false, reason: "La verificación automática de imagen no estuvo disponible." },
+  );
+
+  assert.equal(review.moderationStatus, "pending_review");
+  assert.match(review.reason ?? "", /no estuvo disponible/i);
+  assert.equal(review.signals.some((signal) => signal.result === "review"), true);
 });
 
 test("only approved products are public", () => {
