@@ -130,6 +130,7 @@ Los tokens generan utilidades Tailwind automáticamente (`bg-brand-600`, `text-m
 - **No usar emojis como iconos de UI** (🔍🛒♡🏪…). Usar `components/icons.tsx`.
 - Los iconos heredan `currentColor`, así que se colorean con utilidades de texto (`text-brand-700`).
 - Todos los botones/links con icono decorativo llevan `aria-label`.
+- `IconTrash` se usa para acciones de eliminar u ocultar elementos de la interfaz.
 
 ```tsx
 import { IconSearch } from "@/components/icons";

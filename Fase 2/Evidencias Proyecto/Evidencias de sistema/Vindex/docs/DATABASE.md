@@ -21,6 +21,7 @@ La migración [`20261128193600_fix_product_unpublish_trigger_permissions.sql`](.
 | `favorites` | Publicaciones marcadas como favoritas |
 | `conversations` | Conversaciones entre comprador y vendedor |
 | `messages` | Mensajes enviados dentro de una conversación |
+| `conversation_user_state` | Visibilidad de una conversación para cada participante |
 | `orders` | Órdenes de compra y estado de entrega |
 | `order_items` | Líneas de producto dentro de una orden |
 | `reviews` | Calificaciones realizadas por compradores |
@@ -44,7 +45,7 @@ La migración [`20261128193600_fix_product_unpublish_trigger_permissions.sql`](.
 
 | Entidad | Propósito |
 |---|---|
-| `notifications` | Notificaciones de compra, venta y mensajes |
+| `notifications` | Notificaciones de compra, venta y mensajes con descarte por usuario |
 | `product_moderation_reviews` | Historial de decisiones administrativas |
 | `product_detection_results` | Resultados de detectores automáticos o revisión manual |
 | `product_reports` | Reportes de usuarios sobre publicaciones |
@@ -117,6 +118,8 @@ Las recargas de billetera usan una transacción Webpay Plus (no Mall) y se regis
 ## Supabase Auth y seguridad
 
 Los usuarios existen en `auth.users`. `profiles`, tiendas, órdenes y conversaciones mantienen referencias a esos usuarios o perfiles.
+
+La migración [`20261129130100_persist_user_notification_and_chat_dismissals.sql`](../supabase/migrations/20261129130100_persist_user_notification_and_chat_dismissals.sql) agrega el descarte persistente de notificaciones y el estado de chats ocultos por participante. No elimina los mensajes ni afecta la bandeja del otro participante; un nuevo mensaje vuelve a mostrar el chat al destinatario. Aplica la migración antes de desplegar la interfaz que usa estas funciones y tablas.
 
 Las detecciones generadas al publicar o editar productos se insertan desde la sesión autenticada del vendedor. Aplica `supabase/migrations/20261128182100_product_detection_results_insert_policy.sql` en Supabase para conceder `INSERT` a `authenticated` y limitarlo mediante RLS a detecciones de productos cuyo `seller_id` coincide con `auth.uid()`. La tabla no concede acceso a `anon`; las filas existentes no se exponen mediante una política de lectura.
 

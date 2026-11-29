@@ -96,6 +96,13 @@ export default function MessageSellerButton({
         throw new Error("La conversación se creó sin devolver su identificador.");
       }
 
+      const { error: unhideError } = await supabase
+        .from("conversation_user_state")
+        .delete()
+        .eq("conversation_id", conversationId)
+        .eq("user_id", userId);
+      if (unhideError) throw unhideError;
+
       router.push(`/messages/${conversationId}`);
     } catch (error) {
       console.error("No se pudo abrir la conversación con el vendedor:", error);

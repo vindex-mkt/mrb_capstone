@@ -657,14 +657,15 @@ export default function SellProductPage() {
 			if (promoteAfterPublish && canPublish) {
 				try {
 					await startAdvertisingPayment(product.id, promotionDurationDays);
+					return;
 				} catch (paymentError) {
 					const message = paymentError instanceof Error
 						? paymentError.message
 						: "No se pudo iniciar el pago de publicidad.";
-					setErrorMessage(`El producto ya está publicado y seguirá activo sin destacar. ${message}`);
-					showToast("Producto publicado; publicidad pendiente de pago.", "error");
+					showToast(`Producto publicado; publicidad pendiente de pago. ${message}`, "error");
 				}
 			}
+			if (isPublished) router.replace("/");
 		} catch (error) {
 			setErrorMessage(error instanceof Error ? error.message : "No se pudo publicar el producto.");
 		} finally {

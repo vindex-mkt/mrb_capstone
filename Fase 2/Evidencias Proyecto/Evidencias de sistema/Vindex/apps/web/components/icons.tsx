@@ -76,6 +76,18 @@ export function IconSend(props: IconProps) {
   );
 }
 
+export function IconTrash(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="m19 6-1 14H6L5 6" />
+      <path d="M10 11v5" />
+      <path d="M14 11v5" />
+    </Svg>
+  );
+}
+
 export function IconCart(props: IconProps) {
   return (
     <Svg {...props}>

@@ -1704,6 +1704,31 @@ END;
 $function$
 
 
+CREATE OR REPLACE FUNCTION public.dismiss_all_notifications()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public'
+AS $function$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_updated_count integer;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'AUTHENTICATION_REQUIRED';
+  END IF;
+
+  UPDATE public.notifications
+  SET dismissed_at = now()
+  WHERE user_id = v_user_id
+    AND dismissed_at IS NULL;
+
+  GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+  RETURN v_updated_count;
+END;
+$function$
+
+
 CREATE OR REPLACE FUNCTION public.mark_notification_read(p_notification_id bigint)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -1721,6 +1746,35 @@ BEGIN
     AND user_id = auth.uid();
 
   RETURN FOUND;
+END;
+$function$
+
+
+CREATE OR REPLACE FUNCTION public.unhide_conversation_for_recipient()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public'
+AS $function$
+DECLARE
+  v_recipient_id uuid;
+BEGIN
+  SELECT CASE
+    WHEN conversation.buyer_id = NEW.sender_id THEN conversation.seller_id
+    WHEN conversation.seller_id = NEW.sender_id THEN conversation.buyer_id
+    ELSE NULL
+  END
+  INTO v_recipient_id
+  FROM public.conversations AS conversation
+  WHERE conversation.id = NEW.conversation_id;
+
+  IF v_recipient_id IS NOT NULL THEN
+    DELETE FROM public.conversation_user_state
+    WHERE conversation_id = NEW.conversation_id
+      AND user_id = v_recipient_id;
+  END IF;
+
+  RETURN NEW;
 END;
 $function$
 

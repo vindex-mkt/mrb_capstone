@@ -160,6 +160,14 @@ CREATE TABLE public.messages (
   CONSTRAINT messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversations(id),
   CONSTRAINT messages_sender_id_fkey FOREIGN KEY (sender_id) REFERENCES public.profiles(id)
 );
+CREATE TABLE public.conversation_user_state (
+  conversation_id bigint NOT NULL,
+  user_id uuid NOT NULL,
+  hidden_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT conversation_user_state_pkey PRIMARY KEY (conversation_id, user_id),
+  CONSTRAINT conversation_user_state_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE CASCADE,
+  CONSTRAINT conversation_user_state_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
 CREATE TABLE public.orders (
   id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
   buyer_id uuid NOT NULL,
@@ -335,6 +343,7 @@ CREATE TABLE public.notifications (
   href text NOT NULL,
   event_key text NOT NULL UNIQUE,
   read_at timestamp with time zone,
+  dismissed_at timestamp with time zone,
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   CONSTRAINT notifications_pkey PRIMARY KEY (id),
   CONSTRAINT notifications_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id)

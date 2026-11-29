@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { IconMessageCircle, IconSend } from "@/components/icons";
+import { IconMessageCircle, IconSend, IconTrash } from "@/components/icons";
 import { useToast } from "@/components/ToastProvider";
 import { createClient } from "@/lib/supabase/client";
 
@@ -87,6 +87,10 @@ export default function MessagesInbox({
   const [userId, setUserId] = useState<string | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  const [dismissedConversationIds, setDismissedConversationIds] = useState<Set<number>>(
+    () => new Set(),
+  );
+  const [isHidingConversation, setIsHidingConversation] = useState(false);
   const [isInboxLoading, setIsInboxLoading] = useState(true);
   const [inboxError, setInboxError] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -100,6 +104,10 @@ export default function MessagesInbox({
   const activeConversation = conversations.find(
     (conversation) => conversation.id === activeConversationNumber,
   ) ?? null;
+
+  useEffect(() => {
+    setDismissedConversationIds(new Set());
+  }, [userId]);
 
   useEffect(() => {
     let isCurrent = true;
@@ -149,7 +157,26 @@ export default function MessagesInbox({
           .order("created_at", { ascending: false });
         if (error) throw error;
 
-        const rows = (data ?? []) as ConversationRow[];
+        const allRows = (data ?? []) as ConversationRow[];
+        if (allRows.length === 0) {
+          if (isCurrent) {
+            setConversations([]);
+            setDismissedConversationIds(new Set());
+          }
+          return;
+        }
+
+        const { data: hiddenRows, error: hiddenError } = await supabase
+          .from("conversation_user_state")
+          .select("conversation_id")
+          .eq("user_id", userId);
+        if (hiddenError) throw hiddenError;
+
+        const hiddenIds = new Set(
+          (hiddenRows ?? []).map((row) => Number(row.conversation_id)),
+        );
+        const rows = allRows.filter((row) => !hiddenIds.has(row.id));
+        if (isCurrent) setDismissedConversationIds(hiddenIds);
         if (rows.length === 0) {
           if (isCurrent) setConversations([]);
           return;
@@ -246,7 +273,12 @@ export default function MessagesInbox({
 
   useEffect(() => {
     const conversationId = activeConversationNumber;
-    if (!userId || conversationId === null || !Number.isSafeInteger(conversationId)) {
+    if (
+      !userId ||
+      conversationId === null ||
+      !Number.isSafeInteger(conversationId) ||
+      dismissedConversationIds.has(conversationId)
+    ) {
       setMessages([]);
       setThreadError(null);
       setIsThreadLoading(false);
@@ -262,6 +294,19 @@ export default function MessagesInbox({
 
     const loadThread = async () => {
       try {
+        const { data: hiddenState, error: hiddenStateError } = await supabase
+          .from("conversation_user_state")
+          .select("conversation_id")
+          .eq("conversation_id", conversationId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (hiddenStateError) throw hiddenStateError;
+        if (!isCurrent) return;
+        if (hiddenState) {
+          setDismissedConversationIds((current) => new Set(current).add(conversationId));
+          return;
+        }
+
         const { data: conversation, error: conversationError } = await supabase
           .from("conversations")
           .select("id")
@@ -334,7 +379,7 @@ export default function MessagesInbox({
       isCurrent = false;
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [activeConversationNumber, appendMessage, showToast, supabase, userId]);
+  }, [activeConversationNumber, appendMessage, dismissedConversationIds, showToast, supabase, userId]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -391,6 +436,39 @@ export default function MessagesInbox({
       );
     } finally {
       setIsSending(false);
+    }
+  };
+
+  const dismissConversation = async (conversationId: number) => {
+    if (!userId || isHidingConversation) return;
+
+    setIsHidingConversation(true);
+    try {
+      const { error } = await supabase
+        .from("conversation_user_state")
+        .upsert(
+          { conversation_id: conversationId, user_id: userId },
+          { onConflict: "conversation_id,user_id" },
+        );
+      if (error) throw error;
+
+      setDismissedConversationIds((current) => new Set(current).add(conversationId));
+      setConversations((current) =>
+        current.filter((conversation) => conversation.id !== conversationId),
+      );
+      setMessages([]);
+      setDraft("");
+      setThreadError(null);
+      setRealtimeError(false);
+      showToast("Chat oculto de tu lista.", "success");
+    } catch (error) {
+      console.error("No se pudo ocultar el chat:", error);
+      showToast(
+        error instanceof Error ? error.message : "No se pudo ocultar el chat.",
+        "error",
+      );
+    } finally {
+      setIsHidingConversation(false);
     }
   };
 
@@ -476,6 +554,15 @@ export default function MessagesInbox({
                 <h2 className="mt-4 text-lg font-semibold text-foreground">Tus mensajes, en un solo lugar</h2>
                 <p className="mt-2 text-sm text-muted-foreground">Inicia sesión para comunicarte con otros usuarios.</p>
               </div>
+            ) : activeConversationNumber !== null &&
+              dismissedConversationIds.has(activeConversationNumber) ? (
+              <div className="m-auto max-w-sm px-6 py-10 text-center">
+                <IconMessageCircle className="mx-auto size-10 text-brand-700" />
+                <h2 className="mt-4 text-lg font-semibold text-foreground">Chat oculto de tu lista</h2>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Los mensajes siguen guardados. El chat reaparecerá si recibes un nuevo mensaje.
+                </p>
+              </div>
             ) : activeConversationId === null ? (
               <div className="m-auto max-w-sm px-6 py-10 text-center">
                 <IconMessageCircle className="mx-auto size-10 text-brand-700" />
@@ -488,43 +575,58 @@ export default function MessagesInbox({
               <p className="m-auto px-6 text-center text-sm text-muted-foreground" role="alert">{threadError}</p>
             ) : (
               <>
-                <header className="border-b border-border px-5 py-4">
-                  {activeConversation?.product_id !== null && activeConversation ? (
-                    <Link
-                      href={`/product/${activeConversation.product_id}`}
-                      className="flex w-fit max-w-full items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
-                      aria-label={`Ver producto ${activeConversation.productName}`}
+                <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
+                  <div className="min-w-0 flex-1">
+                    {activeConversation?.product_id !== null && activeConversation ? (
+                      <Link
+                        href={`/product/${activeConversation.product_id}`}
+                        className="flex w-fit max-w-full items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                        aria-label={`Ver producto ${activeConversation.productName}`}
+                      >
+                        <img
+                          src={activeConversation.productImage ?? `https://picsum.photos/seed/vindex-product-${activeConversation.product_id}/120/120`}
+                          alt=""
+                          className="size-12 shrink-0 rounded-lg object-cover"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate font-semibold text-foreground transition hover:text-brand-700">
+                            {activeConversation.otherName}
+                          </span>
+                          <span className="mt-1 block truncate text-sm text-muted-foreground">
+                            {activeConversation.productName}
+                          </span>
+                        </span>
+                      </Link>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <img
+                          src="https://picsum.photos/seed/vindex-product/120/120"
+                          alt=""
+                          className="size-12 shrink-0 rounded-lg object-cover"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate font-semibold text-foreground">
+                            {activeConversation?.otherName ?? "Conversación"}
+                          </span>
+                          <span className="mt-1 block truncate text-sm text-muted-foreground">
+                            {activeConversation?.productName ?? "Cargando producto..."}
+                          </span>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  {activeConversation && (
+                    <button
+                      type="button"
+                      onClick={() => void dismissConversation(activeConversation.id)}
+                      aria-label="Eliminar chat de la interfaz"
+                      title="Eliminar chat de la interfaz"
+                      disabled={isHidingConversation}
+                      className="inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                     >
-                      <img
-                        src={activeConversation.productImage ?? `https://picsum.photos/seed/vindex-product-${activeConversation.product_id}/120/120`}
-                        alt=""
-                        className="size-12 shrink-0 rounded-lg object-cover"
-                      />
-                      <span className="min-w-0">
-                        <span className="block truncate font-semibold text-foreground transition hover:text-brand-700">
-                          {activeConversation.otherName}
-                        </span>
-                        <span className="mt-1 block truncate text-sm text-muted-foreground">
-                          {activeConversation.productName}
-                        </span>
-                      </span>
-                    </Link>
-                  ) : (
-                    <div className="flex items-center gap-3">
-                      <img
-                        src="https://picsum.photos/seed/vindex-product/120/120"
-                        alt=""
-                        className="size-12 shrink-0 rounded-lg object-cover"
-                      />
-                      <span className="min-w-0">
-                        <span className="block truncate font-semibold text-foreground">
-                          {activeConversation?.otherName ?? "Conversación"}
-                        </span>
-                        <span className="mt-1 block truncate text-sm text-muted-foreground">
-                          {activeConversation?.productName ?? "Cargando producto..."}
-                        </span>
-                      </span>
-                    </div>
+                      <IconTrash className="size-4" />
+                      <span>{isHidingConversation ? "Eliminando..." : "Eliminar chat"}</span>
+                    </button>
                   )}
                 </header>
 

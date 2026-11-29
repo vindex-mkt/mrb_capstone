@@ -148,11 +148,13 @@ export default function NotificationsNavButton() {
         supabase
           .from("notifications")
           .select("id, type, title, body, href, read_at, created_at")
+          .is("dismissed_at", null)
           .order("created_at", { ascending: false })
           .limit(NOTIFICATION_LIMIT),
         supabase
           .from("notifications")
           .select("id", { count: "exact", head: true })
+          .is("dismissed_at", null)
           .is("read_at", null),
       ]);
 
@@ -246,6 +248,26 @@ export default function NotificationsNavButton() {
     }
   };
 
+  const clearNotifications = async () => {
+    if (!userId || isUpdating || notifications.length === 0) return;
+
+    setIsUpdating(true);
+    setErrorMessage(null);
+    try {
+      const { error } = await supabase.rpc("dismiss_all_notifications");
+      if (error) throw error;
+
+      setNotifications([]);
+      setUnreadCount(0);
+      setReloadKey((current) => current + 1);
+    } catch (error) {
+      console.error("No se pudieron limpiar las notificaciones:", error);
+      setErrorMessage("No se pudieron limpiar las notificaciones.");
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
   if (isAuthLoading || !userId) {
     return (
       <Link
@@ -293,21 +315,32 @@ export default function NotificationsNavButton() {
         data-menu-open={menuOpen}
         className="invisible fixed left-4 right-4 top-[4.5rem] z-[70] w-auto translate-y-1 overflow-hidden rounded-2xl border border-border bg-surface opacity-0 shadow-xl transition duration-200 data-[menu-open=true]:visible data-[menu-open=true]:translate-y-0 data-[menu-open=true]:opacity-100 sm:left-auto sm:right-4 sm:w-[min(22rem,calc(100vw-2rem))] md:absolute md:right-0 md:top-full md:mt-2"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
           <div>
             <p className="font-semibold text-foreground">Notificaciones</p>
             <p className="text-xs text-muted-foreground">
               {unreadCount ? `${unreadCount} sin leer` : "Estás al día"}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void markAllAsRead()}
-            disabled={unreadCount === 0 || isUpdating}
-            className="text-xs font-semibold text-brand-700 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Marcar todas como leídas
-          </button>
+          <div className="flex flex-col items-end gap-1">
+            <button
+              type="button"
+              onClick={() => void markAllAsRead()}
+              disabled={unreadCount === 0 || isUpdating}
+              className="text-right text-xs font-semibold text-brand-700 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Marcar todas como leídas
+            </button>
+            <button
+              type="button"
+              onClick={() => void clearNotifications()}
+              disabled={notifications.length === 0 || isLoading || isUpdating}
+              aria-label="Limpiar notificaciones visibles"
+              className="text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Limpiar
+            </button>
+          </div>
         </div>
 
         {errorMessage && (
