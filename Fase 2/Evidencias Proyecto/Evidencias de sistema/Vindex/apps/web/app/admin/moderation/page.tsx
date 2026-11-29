@@ -138,7 +138,8 @@ export default function ModerationAdminPage() {
           "id, name, description, images, price, starting_price, discount_price, sale_type, stock, condition, shipping_available, pickup_available, moderation_status, moderation_reason, created_at, moderated_at",
         )
         .or("moderation_status.eq.pending_review,moderation_status.eq.flagged,moderation_status.eq.rejected")
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false });
 
       if (!current) return;
       if (error) {
@@ -146,7 +147,7 @@ export default function ModerationAdminPage() {
       } else {
         const queue = (data ?? []) as ProductReview[];
         queue.sort((left, right) =>
-          getQueueArrivalTime(left) - getQueueArrivalTime(right) || left.id - right.id,
+          getQueueArrivalTime(right) - getQueueArrivalTime(left) || right.id - left.id,
         );
         setProducts(queue);
       }

@@ -8,6 +8,7 @@ import { getProductImage, type ProductListing } from "@/lib/product-utils";
 import { useToast } from "@/components/ToastProvider";
 import { createClient } from "@/lib/supabase/client";
 import { MAX_CART_MERCHANTS_MESSAGE } from "@/lib/checkout/merchant";
+import { enqueueCartSync, syncCartItems } from "@/lib/store/cart-sync-remote";
 
 type ProductPurchaseButtonProps = {
   product: Pick<
@@ -63,12 +64,18 @@ export default function ProductPurchaseButton({ product, currentPrice, action = 
         shipping_available: product.shipping_available,
         pickup_available: product.pickup_available,
       };
-      if (!addItem(cartItem)) {
-        showToast(MAX_CART_MERCHANTS_MESSAGE, "error");
+      setWasAdded(true);
+      if (action === "add") {
+        if (!addItem(cartItem)) {
+          setWasAdded(false);
+          showToast(MAX_CART_MERCHANTS_MESSAGE, "error");
+        }
         return;
       }
-      setWasAdded(true);
-      if (action === "add") return;
+
+      const cartState = useCartStore.getState();
+      if (user) cartState.setCartOwnerId(user.id);
+      cartState.setItems([cartItem]);
 
       if (!user) {
         router.push("/checkout");
@@ -82,27 +89,8 @@ export default function ProductPurchaseButton({ product, currentPrice, action = 
         .single();
       if (cartError) throw cartError;
 
-      const { data: existingItem, error: itemError } = await supabase
-        .from("cart_items")
-        .select("quantity")
-        .eq("cart_id", cart.id)
-        .eq("product_id", product.id)
-        .maybeSingle();
-      if (itemError) throw itemError;
-
-      const cartState = useCartStore.getState();
-      const cartBelongsToUser = cartState.cartOwnerId === null || cartState.cartOwnerId === user.id;
-      const localQuantity = cartBelongsToUser
-        ? cartState.items.find((item) => item.id === product.id)?.quantity ?? 1
-        : 1;
-      const quantity = Math.max(localQuantity, Number(existingItem?.quantity ?? 0));
-      const { error: saveError } = await supabase
-        .from("cart_items")
-        .upsert(
-          { cart_id: cart.id, product_id: product.id, quantity },
-          { onConflict: "cart_id,product_id" },
-        );
-      if (saveError) throw saveError;
+      const currentItems = useCartStore.getState().items;
+      await enqueueCartSync(cart.id, () => syncCartItems(supabase, cart.id, currentItems));
 
       router.push("/checkout");
     } catch (error) {
@@ -130,7 +118,7 @@ export default function ProductPurchaseButton({ product, currentPrice, action = 
       {!hasHydrated
         ? "Preparando carrito..."
         : buying
-          ? "Verificando vendedor..."
+          ? action === "buy" ? "Preparando compra..." : "Verificando vendedor..."
         : canAdd
           ? action === "buy" ? "Comprar ahora" : wasAdded ? "Agregado al carrito" : "Agregar al carrito"
           : "No disponible para compra"}

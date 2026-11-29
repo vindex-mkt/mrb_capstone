@@ -22,7 +22,8 @@ export async function GET() {
       .from("orders")
       .select("id, status, created_at, total, shipping_address, delivery_status, shipping_method, auction_product_id, auction_final_price, auction_guarantee_amount, auction_amount_due, payment_due_at")
       .eq("buyer_id", user.id)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false });
     if (ordersError) throw ordersError;
 
     const orderIds = (orders ?? []).map((order) => order.id);

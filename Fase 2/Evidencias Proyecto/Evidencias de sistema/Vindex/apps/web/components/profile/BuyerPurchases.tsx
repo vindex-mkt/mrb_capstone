@@ -221,6 +221,14 @@ export default function BuyerPurchases({ highlightOrderId = null }: BuyerPurchas
           order,
           product: products.find((product) => product.id === item.product_id) ?? null,
         }];
+      }).sort((left, right) => {
+        const dateDifference =
+          new Date(right.order.created_at).getTime()
+          - new Date(left.order.created_at).getTime();
+        if (Number.isFinite(dateDifference) && dateDifference !== 0) {
+          return dateDifference;
+        }
+        return right.order.id - left.order.id;
       }));
       setLoading(false);
     };

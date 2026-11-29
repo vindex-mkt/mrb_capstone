@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { useCartStore, type CartItem } from "@/lib/store/useCartStore";
+import { mergeCartQuantities } from "@/lib/store/cart-sync-merge";
+import { enqueueCartSync, syncCartItems } from "@/lib/store/cart-sync-remote";
 
 type CartProduct = {
   id: number;
@@ -66,28 +68,6 @@ const toCartItem = (product: CartProduct, quantity: number): CartItem | null => 
   };
 };
 
-const syncCartItems = async (supabase: ReturnType<typeof createClient>, cartId: string, items: CartItem[]) => {
-  if (items.length > 0) {
-    const { error: upsertError } = await supabase.from("cart_items").upsert(
-      items.map(({ id, quantity }) => ({ cart_id: cartId, product_id: id, quantity })),
-      { onConflict: "cart_id,product_id" },
-    );
-    if (upsertError) throw upsertError;
-
-    const productIds = items.map(({ id }) => id);
-    const { error: deleteError } = await supabase
-      .from("cart_items")
-      .delete()
-      .eq("cart_id", cartId)
-      .not("product_id", "in", `(${productIds.join(",")})`);
-    if (deleteError) throw deleteError;
-    return;
-  }
-
-  const { error } = await supabase.from("cart_items").delete().eq("cart_id", cartId);
-  if (error) throw error;
-};
-
 export function useCartSync() {
   const [supabase] = useState(createClient);
 
@@ -95,7 +75,6 @@ export function useCartSync() {
     let isActive = true;
     let generation = 0;
     let stopStoreSubscription = () => {};
-    let syncQueue = Promise.resolve();
     let resolveHydration: () => void = () => {};
     const hydrationReady = new Promise<void>((resolve) => {
       resolveHydration = resolve;
@@ -163,21 +142,11 @@ export function useCartSync() {
 
         if (!isActive || currentGeneration !== generation) return;
 
-        const mergedQuantities = new Map<number, number>();
-        for (const item of localItems) {
-          mergedQuantities.set(item.id, item.quantity);
-        }
-        for (const item of joinedItems) {
-          if (productMap.has(item.product_id)) {
-            const localQuantity = mergedQuantities.get(item.product_id) ?? 0;
-            mergedQuantities.set(
-              item.product_id,
-              isSameOwner
-                ? Math.max(localQuantity, item.quantity)
-                : localQuantity + item.quantity,
-            );
-          }
-        }
+        const mergedQuantities = mergeCartQuantities(
+          localItems,
+          joinedItems.filter((item) => productMap.has(item.product_id)),
+          isSameOwner,
+        );
 
         const mergedItems = [...mergedQuantities].flatMap(([productId, quantity]) => {
           const product = productMap.get(productId);
@@ -199,12 +168,11 @@ export function useCartSync() {
         useCartStore.getState().setCartOwnerId(user.id);
 
         const enqueueSync = (items: CartItem[]) => {
-          syncQueue = syncQueue
-            .then(async () => {
-              if (isActive && currentGeneration === generation) {
-                await syncCartItems(supabase, cartId, items);
-              }
-            })
+          void enqueueCartSync(cartId, async () => {
+            if (isActive && currentGeneration === generation) {
+              await syncCartItems(supabase, cartId, items);
+            }
+          })
             .catch((error: unknown) => console.error("No se pudo sincronizar el carrito:", error));
         };
 

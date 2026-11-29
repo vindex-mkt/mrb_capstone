@@ -122,7 +122,7 @@ El botón permanece deshabilitado hasta que Zustand termina de hidratarse o si e
 
 ### Ficha del producto
 
-[`app/product/[id]/page.tsx`](../apps/web/app/product/[id]/page.tsx) obtiene la ficha mediante las consultas compartidas de [`lib/supabase/queries.ts`](../apps/web/lib/supabase/queries.ts) y renderiza [`ProductPurchaseButton.tsx`](../apps/web/components/cart/ProductPurchaseButton.tsx). Este componente acepta `direct` y `fixed_price`, exige stock y un precio numérico, crea un artículo de cantidad uno y usa la acción global `addItem`.
+[`app/product/[id]/page.tsx`](../apps/web/app/product/[id]/page.tsx) obtiene la ficha mediante las consultas compartidas de [`lib/supabase/queries.ts`](../apps/web/lib/supabase/queries.ts) y renderiza [`ProductPurchaseButton.tsx`](../apps/web/components/cart/ProductPurchaseButton.tsx). Este componente acepta `direct` y `fixed_price`, exige stock y un precio numérico y crea un artículo de cantidad uno. **Agregar al carrito** usa `addItem`; **Comprar ahora** reemplaza los artículos locales y remotos por el producto seleccionado y espera a que Supabase confirme esa composición antes de abrir checkout.
 
 La ficha y el catálogo terminan en el mismo store. Por eso el contador, la página `/cart` y el drawer reflejan la misma colección sin duplicar estado por componente.
 
@@ -165,10 +165,10 @@ Para una sesión autenticada, el hook:
 2. Lee `cart_items` por `cart_id`, haciendo join a `products` para obtener los datos actuales.
 3. Normaliza `products`, que puede llegar como objeto o arreglo debido a la forma del join.
 4. Para IDs locales que no aparecieron en el join, consulta `products` directamente.
-5. Construye la unión de cantidades local/remota, refresca datos desde productos consultables y reemplaza el store.
+5. Reconcilia cantidades según la propiedad local del carrito, refresca datos desde productos consultables y reemplaza el store.
 6. Suscribe el store a cambios de `items` y persiste las modificaciones en Supabase.
 
-Para artículos con el mismo owner, la fusión usa la cantidad máxima entre local y remota; esto evita sumar dos veces el mismo carrito cuando Supabase emite más de un evento de sesión. Si el carrito local todavía no tiene owner (`null`), las cantidades local y remota se suman en la primera fusión con la cuenta y luego quedan asociadas a ese owner.
+Si `cartOwnerId` coincide con el usuario actual, los artículos locales son la fuente de verdad: los artículos remotos que ya no están localmente se eliminan durante la siguiente escritura. Esto evita que un producto eliminado vuelva a aparecer al recargar la página. Si el carrito local todavía no tiene owner (`null`), las cantidades local y remota se suman en la primera fusión con la cuenta y luego quedan asociadas a ese owner.
 
 `toCartItem` valida producto activo, tipo directo (`direct` o `fixed_price`), stock positivo y precio numérico. La respuesta del join puede serializar `status` como booleano o cadena (`true` / `"true"`), y ambos valores activos se aceptan. El precio promocional se utiliza cuando existe `discount_price` y su `offer_ends_at` es posterior a la hora actual.
 
