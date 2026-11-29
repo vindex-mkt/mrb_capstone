@@ -137,7 +137,7 @@ export default function Navbar() {
               <img
                 src="/logo.png" 
                 alt="Logo de Vindex" 
-                className="mx-auto h-10 w-auto object-contain sm:h-20"
+                className="mx-auto h-9 w-auto object-contain sm:h-20"
              />
             </Link>
 

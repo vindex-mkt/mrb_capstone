@@ -31,11 +31,13 @@ export default function DailyOfferCarousel({ deals }: { deals: ProductListing[] 
     setActiveIndex((index) => (index + 1) % deals.length);
   };
 
+  const productHref = product.sale_type === "auction" ? `/subastas/${product.id}` : `/product/${product.id}`;
+
   return (
     <section
       aria-label="Ofertas del día"
       aria-roledescription="carrusel"
-      className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-card"
+      className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-card"
     >
       <div className="flex items-center justify-between gap-3 p-5 pb-4">
         <div>
@@ -94,8 +96,8 @@ export default function DailyOfferCarousel({ deals }: { deals: ProductListing[] 
         </div>
 
         <Link
-          href={product.sale_type === "auction" ? `/subastas/${product.id}` : `/product/${product.id}`}
-          className="btn btn-primary mt-4 w-full py-3"
+          href={productHref}
+          className="btn btn-primary relative z-20 mt-4 w-full py-3"
         >
           Ver oferta
           <IconArrowRight className="h-4 w-4" />
@@ -111,7 +113,7 @@ export default function DailyOfferCarousel({ deals }: { deals: ProductListing[] 
                 type="button"
                 aria-label="Oferta anterior"
                 onClick={showPrevious}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-muted"
+                className="relative z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-muted"
               >
                 <IconChevronRight className="h-4 w-4 rotate-180" />
               </button>
@@ -119,7 +121,7 @@ export default function DailyOfferCarousel({ deals }: { deals: ProductListing[] 
                 type="button"
                 aria-label="Siguiente oferta"
                 onClick={showNext}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-muted"
+                className="relative z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-muted"
               >
                 <IconChevronRight className="h-4 w-4" />
               </button>
@@ -127,6 +129,13 @@ export default function DailyOfferCarousel({ deals }: { deals: ProductListing[] 
           </div>
         )}
       </div>
+      <Link
+        href={productHref}
+        aria-label={`Ver oferta: ${product.name ?? "Producto en oferta"}`}
+        className="absolute inset-0 z-10 rounded-2xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
+      >
+        <span className="sr-only">Ver oferta</span>
+      </Link>
     </section>
   );
 }

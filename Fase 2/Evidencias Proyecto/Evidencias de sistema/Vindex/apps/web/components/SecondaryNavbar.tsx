@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, LoaderCircle } from "lucide-react";
 import { IconBolt } from "@/components/icons";
@@ -24,6 +24,14 @@ export default function SecondaryNavbar() {
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoryError, setCategoryError] = useState("");
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [categoriesPosition, setCategoriesPosition] = useState<{
+    position: "absolute";
+    left: number;
+    top: number;
+    right: "auto";
+    width: number;
+  } | null>(null);
+  const categoriesButtonRef = useRef<HTMLButtonElement>(null);
 
   const navigate = (href: string) => {
     setCategoriesOpen(false);
@@ -32,6 +40,7 @@ export default function SecondaryNavbar() {
 
   useEffect(() => {
     setCategoriesOpen(false);
+    setCategoriesPosition(null);
   }, [pathname]);
 
   useEffect(() => {
@@ -59,6 +68,37 @@ export default function SecondaryNavbar() {
       isCurrent = false;
     };
   }, [supabase]);
+
+  const toggleCategories = () => {
+    if (categoriesOpen) {
+      setCategoriesOpen(false);
+      setCategoriesPosition(null);
+      return;
+    }
+
+    const button = categoriesButtonRef.current;
+    const parent = button?.parentElement;
+
+    if (button && parent && window.innerWidth < 768) {
+      const buttonRect = button.getBoundingClientRect();
+      const parentRect = parent.getBoundingClientRect();
+      const viewportWidth = document.documentElement.clientWidth;
+      const width = Math.min(288, viewportWidth - 32);
+      const left = Math.max(16, Math.min(buttonRect.left, viewportWidth - width - 16));
+
+      setCategoriesPosition({
+        position: "absolute",
+        left: left - parentRect.left,
+        top: buttonRect.bottom - parentRect.top,
+        right: "auto",
+        width,
+      });
+    } else {
+      setCategoriesPosition(null);
+    }
+
+    setCategoriesOpen(true);
+  };
 
   return (
     <nav aria-label="Navegación principal" className="relative z-40 border-b border-border bg-surface">
@@ -89,11 +129,12 @@ export default function SecondaryNavbar() {
           }}
         >
           <button
+            ref={categoriesButtonRef}
             type="button"
             aria-haspopup="true"
             aria-expanded={categoriesOpen}
             aria-controls="secondary-navbar-categories"
-            onClick={() => setCategoriesOpen((open) => !open)}
+            onClick={toggleCategories}
             className="nav-tab inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-1.5 text-brand-700 md:px-4"
           >
             Categorías
@@ -105,7 +146,8 @@ export default function SecondaryNavbar() {
           <div
             id="secondary-navbar-categories"
             data-menu-open={categoriesOpen}
-            className="invisible absolute left-0 top-full z-50 mt-1 w-[min(18rem,calc(100vw-2rem))] translate-y-1 rounded-2xl border border-border bg-surface p-3 opacity-0 shadow-xl transition duration-200 data-[menu-open=true]:visible data-[menu-open=true]:translate-y-0 data-[menu-open=true]:opacity-100 md:w-72 md:group-hover:visible md:group-hover:translate-y-0 md:group-hover:opacity-100"
+            style={categoriesPosition ?? undefined}
+            className="invisible fixed left-4 right-4 top-0 z-50 mt-1 w-auto translate-y-1 rounded-2xl border border-border bg-surface p-3 opacity-0 shadow-xl transition duration-200 data-[menu-open=true]:visible data-[menu-open=true]:translate-y-0 data-[menu-open=true]:opacity-100 md:absolute md:left-0 md:right-auto md:top-full md:w-72 md:group-hover:visible md:group-hover:translate-y-0 md:group-hover:opacity-100"
           >
             <div className="mb-2 border-b border-border px-3 pb-3">
               <p className="text-sm font-semibold text-foreground">Explorar categorías</p>
