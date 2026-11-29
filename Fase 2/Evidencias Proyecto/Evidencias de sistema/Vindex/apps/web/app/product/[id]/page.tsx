@@ -9,6 +9,7 @@ import { IconArrowRight, IconShieldCheck, IconStar, IconTruck } from "@/componen
 import AdminSendToReviewButton from "./AdminSendToReviewButton";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { formatProductPrice, getActiveDiscountPrice, getProductById, getProductImage, getProductStoreName } from "@/lib/supabase/queries";
+import { DELIVERY_METHODS, getAvailableDeliveryMethods } from "@/lib/checkout/delivery-options";
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -48,6 +49,9 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   const activePrice = getActiveDiscountPrice(product) ?? product.price;
   const originalPrice = product.price ?? activePrice;
   const galleryImages = product.images && product.images.length > 0 ? product.images : [getProductImage(product)];
+  const deliverySummary = getAvailableDeliveryMethods([product])
+    .map((method) => DELIVERY_METHODS[method].label)
+    .join(" · ") || "No hay métodos de entrega disponibles";
 
   return (
     <main className="min-h-screen bg-background">
@@ -119,7 +123,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                 */}
                 <div className="flex items-center gap-3 text-sm text-muted-foreground">
                   <IconTruck className="h-5 w-5 text-brand-700" />
-                  <span>{product.shipping_available ? "Envío disponible" : "Retiro en tienda"}</span>
+                  <span>{deliverySummary}</span>
                 </div>
                 <div className="flex items-center gap-3 text-sm text-muted-foreground">
                   <IconStar className="h-5 w-5 text-brand-700" />
@@ -138,8 +142,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                 </div>
                 <div className="rounded-2xl border border-border bg-card p-4">
                   <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Entrega</p>
-                  <p className="mt-2 text-xl font-bold text-foreground">
-                    {product.shipping_available ? "Express" : "Local"}
+                  <p className="mt-2 text-sm font-bold text-foreground">
+                    {deliverySummary}
                   </p>
                 </div>
               </div>

@@ -18,6 +18,8 @@ type CartProduct = {
   status: boolean | string | null;
   moderation_status: string | null;
   offer_ends_at: string | null;
+  shipping_available: boolean | null;
+  pickup_available: boolean | null;
 };
 
 type JoinedCartItem = {
@@ -27,7 +29,7 @@ type JoinedCartItem = {
 };
 
 const productFields =
-  "id, name, price, discount_price, stock, images, seller_id, store_id, sale_type, status, moderation_status, offer_ends_at";
+  "id, name, price, discount_price, stock, images, seller_id, store_id, sale_type, status, moderation_status, offer_ends_at, shipping_available, pickup_available";
 const fallbackImage = "https://picsum.photos/seed/vindex-product/600/600";
 
 const toCartItem = (product: CartProduct, quantity: number): CartItem | null => {
@@ -59,6 +61,8 @@ const toCartItem = (product: CartProduct, quantity: number): CartItem | null => 
     stock,
     seller_id: product.seller_id,
     store_id: product.store_id,
+    shipping_available: product.shipping_available,
+    pickup_available: product.pickup_available,
   };
 };
 

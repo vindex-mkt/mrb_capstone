@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/components/ToastProvider";
 import { createClient } from "@/lib/supabase/client";
+import { DELIVERY_METHODS } from "@/lib/checkout/delivery-options";
 import type { ModerationAction, ModerationStatus } from "@/lib/moderation";
 
 type ProductReview = {
@@ -22,6 +23,7 @@ type ProductReview = {
   stock: number | null;
   condition: string | null;
   shipping_available: boolean | null;
+  pickup_available: boolean | null;
   moderation_status: ModerationStatus;
   moderation_reason: string | null;
   created_at: string | null;
@@ -133,7 +135,7 @@ export default function ModerationAdminPage() {
       const { data, error } = await supabase
         .from("products")
         .select(
-          "id, name, description, images, price, starting_price, discount_price, sale_type, stock, condition, shipping_available, moderation_status, moderation_reason, created_at, moderated_at",
+          "id, name, description, images, price, starting_price, discount_price, sale_type, stock, condition, shipping_available, pickup_available, moderation_status, moderation_reason, created_at, moderated_at",
         )
         .or("moderation_status.eq.pending_review,moderation_status.eq.flagged,moderation_status.eq.rejected")
         .order("created_at", { ascending: true });
@@ -406,10 +408,11 @@ export default function ModerationAdminPage() {
                   </div>
                   <div>
                     <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Entrega</dt>
-                    <dd className="mt-1 font-semibold text-foreground">
-                      {previewProduct.shipping_available === null
-                        ? "No informado"
-                        : previewProduct.shipping_available ? "Envío disponible" : "Sin envío"}
+                    <dd className="mt-1 break-words text-sm font-semibold text-foreground">
+                      {[
+                        previewProduct.shipping_available ? DELIVERY_METHODS.standard.label : null,
+                        previewProduct.pickup_available ? DELIVERY_METHODS.pickup.label : null,
+                      ].filter(Boolean).join(" · ") || "No informado"}
                     </dd>
                   </div>
                 </dl>

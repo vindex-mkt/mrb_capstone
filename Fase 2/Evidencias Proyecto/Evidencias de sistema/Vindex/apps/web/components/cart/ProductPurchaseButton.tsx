@@ -12,7 +12,16 @@ import { MAX_CART_MERCHANTS_MESSAGE } from "@/lib/checkout/merchant";
 type ProductPurchaseButtonProps = {
   product: Pick<
     ProductListing,
-    "id" | "name" | "price" | "stock" | "images" | "seller_id" | "store_id" | "sale_type"
+    | "id"
+    | "name"
+    | "price"
+    | "stock"
+    | "images"
+    | "seller_id"
+    | "store_id"
+    | "sale_type"
+    | "shipping_available"
+    | "pickup_available"
   >;
   currentPrice: number | null;
   action?: "add" | "buy";
@@ -51,6 +60,8 @@ export default function ProductPurchaseButton({ product, currentPrice, action = 
         stock,
         seller_id: product.seller_id,
         store_id: product.store_id,
+        shipping_available: product.shipping_available,
+        pickup_available: product.pickup_available,
       };
       if (!addItem(cartItem)) {
         showToast(MAX_CART_MERCHANTS_MESSAGE, "error");

@@ -35,6 +35,7 @@ export type ProductListing = {
 	condition: string | null;
 	status: boolean | null;
 	shipping_available: boolean | null;
+	pickup_available: boolean | null;
 	is_featured: boolean | null;
 	featured_until: string | null;
 	offer_ends_at: string | null;

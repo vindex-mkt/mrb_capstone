@@ -17,6 +17,12 @@ const isSameOrigin = (request: NextRequest) => {
 };
 
 const checkoutError = (message: string) => {
+  if (message.includes("DELIVERY_METHOD_UNAVAILABLE")) {
+    return {
+      status: 409,
+      message: "El método de entrega elegido ya no está disponible para uno o más productos. Revisa las opciones de entrega del carrito.",
+    };
+  }
   if (message.includes("PICKUP_MULTIPLE_SELLERS")) {
     return {
       status: 409,

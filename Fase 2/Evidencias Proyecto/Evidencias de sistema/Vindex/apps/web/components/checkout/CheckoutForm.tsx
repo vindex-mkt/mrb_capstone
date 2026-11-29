@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CreditCard, MapPin, Store, Truck } from "lucide-react";
@@ -15,6 +15,7 @@ import { formatProductPrice } from "@/lib/formatters";
 import { useCartStore } from "@/lib/store/useCartStore";
 import { getMerchantKey, MAX_CART_MERCHANTS_MESSAGE } from "@/lib/checkout/merchant";
 import { calculateBuyerTotal, calculateMarketplaceFinancials } from "@/lib/checkout/commission";
+import { DELIVERY_METHODS, getAvailableDeliveryMethods, type DeliveryMethod } from "@/lib/checkout/delivery-options";
 
 type Address = {
   region: string;
@@ -63,10 +64,14 @@ export default function CheckoutForm() {
     })),
   );
   const subtotal = financials.salesGross;
+  const availableDeliveryMethods = useMemo(
+    () => getAvailableDeliveryMethods(items),
+    [items],
+  );
   const [profileAddress, setProfileAddress] = useState<Address | null>(null);
   const [address, setAddress] = useState<Address>(emptyAddress);
   const [addressChoice, setAddressChoice] = useState<"saved" | "new">("new");
-  const [shipping, setShipping] = useState<"standard" | "pickup">("standard");
+  const [shipping, setShipping] = useState<DeliveryMethod>("standard");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -126,11 +131,26 @@ export default function CheckoutForm() {
   const addressIsValid = shipping === "pickup" || (
     isCompleteAddress(selectedAddress) && isValidLocation(selectedAddress)
   );
+  const pickupBlockedByMultipleSellers =
+    items.length > 0 &&
+    items.every((item) => item.pickup_available !== false) &&
+    new Set(items.map((item) => item.seller_id)).size > 1;
+  const hasNoCommonDeliveryMethod = items.length > 0 && availableDeliveryMethods.length === 0;
   const merchantKeys = items.map(getMerchantKey);
   const exceedsMerchantLimit =
     merchantKeys.some((key) => key === null) || new Set(merchantKeys).size > 2;
   const pickupHasMultipleSellers =
     shipping === "pickup" && new Set(items.map((item) => item.seller_id)).size > 1;
+
+  useEffect(() => {
+    const preferredMethod = availableDeliveryMethods[0];
+    if (
+      preferredMethod &&
+      !availableDeliveryMethods.includes(shipping)
+    ) {
+      setShipping(preferredMethod);
+    }
+  }, [availableDeliveryMethods, shipping]);
 
   const updateAddress = (field: keyof Address, value: string) => {
     setAddress((currentAddress) => ({ ...currentAddress, [field]: value }));
@@ -145,6 +165,10 @@ export default function CheckoutForm() {
     }
     if (exceedsMerchantLimit) {
       setErrorMessage(MAX_CART_MERCHANTS_MESSAGE);
+      return;
+    }
+    if (!availableDeliveryMethods.includes(shipping)) {
+      setErrorMessage("No hay un método de entrega disponible para todos los productos. Divide la compra o revisa las opciones de entrega.");
       return;
     }
     if (pickupHasMultipleSellers) {
@@ -259,6 +283,16 @@ export default function CheckoutForm() {
             Para coordinar una sola entrega segura, el carrito debe contener productos de un solo vendedor. Divide la compra o elige envío estándar.
           </p>
         )}
+        {pickupBlockedByMultipleSellers && !hasNoCommonDeliveryMethod && (
+          <p role="status" className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            La entrega a coordinar no está disponible para productos de distintos vendedores. Elige envío estándar o divide la compra.
+          </p>
+        )}
+        {hasNoCommonDeliveryMethod && (
+          <p role="alert" className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            No hay un método de entrega disponible para todos los productos. Divide la compra para respetar las opciones de cada vendedor.
+          </p>
+        )}
 
         <form onSubmit={(event) => void handleCheckout(event)} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
           <div className="space-y-6">
@@ -334,22 +368,32 @@ export default function CheckoutForm() {
                 <CardDescription>Selecciona cómo quieres recibir tu compra.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50/70">
-                  <input type="radio" name="shipping" checked={shipping === "standard"} onChange={() => setShipping("standard")} className="mt-1 accent-brand-600" />
-                  <Truck className="mt-0.5 size-5 shrink-0 text-brand-700" />
-                  <span className="flex flex-1 flex-wrap justify-between gap-2">
-                    <span><span className="block font-medium text-foreground">Envío Estándar Chile</span><span className="text-sm text-muted-foreground">Starken / Chilexpress</span></span>
-                    <span className="font-semibold text-foreground">{formatProductPrice(3990)}</span>
-                  </span>
-                </label>
-                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50/70">
-                  <input type="radio" name="shipping" checked={shipping === "pickup"} onChange={() => setShipping("pickup")} className="mt-1 accent-brand-600" />
-                  <Store className="mt-0.5 size-5 shrink-0 text-brand-700" />
-                  <span className="flex flex-1 flex-wrap justify-between gap-2">
-                    <span><span className="block font-medium text-foreground">Entrega a coordinar con el vendedor</span><span className="text-sm text-muted-foreground">Paga primero y luego coordina la entrega por el chat de la orden</span></span>
-                    <span className="font-semibold text-foreground">{formatProductPrice(0)}</span>
-                  </span>
-                </label>
+                {availableDeliveryMethods.includes("standard") && (
+                  <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50/70">
+                    <input type="radio" name="shipping" checked={shipping === "standard"} onChange={() => setShipping("standard")} className="mt-1 accent-brand-600" />
+                    <Truck className="mt-0.5 size-5 shrink-0 text-brand-700" />
+                    <span className="flex flex-1 flex-wrap justify-between gap-2">
+                      <span>
+                        <span className="block font-medium text-foreground">{DELIVERY_METHODS.standard.label}</span>
+                        <span className="text-sm text-muted-foreground">{DELIVERY_METHODS.standard.description}</span>
+                      </span>
+                      <span className="font-semibold text-foreground">{formatProductPrice(3990)}</span>
+                    </span>
+                  </label>
+                )}
+                {availableDeliveryMethods.includes("pickup") && (
+                  <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50/70">
+                    <input type="radio" name="shipping" checked={shipping === "pickup"} onChange={() => setShipping("pickup")} className="mt-1 accent-brand-600" />
+                    <Store className="mt-0.5 size-5 shrink-0 text-brand-700" />
+                    <span className="flex flex-1 flex-wrap justify-between gap-2">
+                      <span>
+                        <span className="block font-medium text-foreground">{DELIVERY_METHODS.pickup.label}</span>
+                        <span className="text-sm text-muted-foreground">{DELIVERY_METHODS.pickup.description}</span>
+                      </span>
+                      <span className="font-semibold text-foreground">{formatProductPrice(0)}</span>
+                    </span>
+                  </label>
+                )}
               </CardContent>
             </Card>
 

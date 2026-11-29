@@ -11,6 +11,8 @@ export type CartItem = {
   stock: number;
   seller_id: string;
   store_id: number | null;
+  shipping_available: boolean | null;
+  pickup_available: boolean | null;
 };
 
 type CartStore = {

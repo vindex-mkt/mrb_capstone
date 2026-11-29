@@ -26,6 +26,7 @@ import {
 } from "@/lib/moderation";
 import { moderateProductImages } from "@/lib/image-moderation";
 import { calculateAuctionBidIncrement } from "@/lib/auction-bid-increment";
+import { DELIVERY_METHODS } from "@/lib/checkout/delivery-options";
 
 type SelectedImage = {
 	file: File;
@@ -256,6 +257,7 @@ export default function SellProductPage() {
 	const [isAuction, setIsAuction] = useState(false);
 	const [showFeaturedInfo, setShowFeaturedInfo] = useState(false);
 	const [shippingAvailable, setShippingAvailable] = useState(true);
+	const [pickupAvailable, setPickupAvailable] = useState(true);
 	const [isPublished, setIsPublished] = useState(true);
 	const [saving, setSaving] = useState(false);
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -270,6 +272,10 @@ export default function SellProductPage() {
 	const parsedDiscountPrice = discountPrice.trim() ? parseClpInput(discountPrice) : null;
 	const activePrice = isAuction ? parsedStartingPrice : parsedPrice;
 	const formattedPrice = activePrice !== null ? formatClp(activePrice) : "Precio por definir";
+	const deliverySummary = [
+		shippingAvailable ? DELIVERY_METHODS.standard.label : null,
+		pickupAvailable ? DELIVERY_METHODS.pickup.label : null,
+	].filter(Boolean).join(" · ");
 	useEffect(() => {
 		if (calculatedBidIncrement === null) return;
 
@@ -439,6 +445,11 @@ export default function SellProductPage() {
 			return;
 		}
 
+		if (!shippingAvailable && !pickupAvailable) {
+			setErrorMessage("Selecciona al menos un tipo de entrega para el producto.");
+			return;
+		}
+
 		if (!description.trim()) {
 			document.getElementById("description")?.focus();
 			return;
@@ -539,6 +550,7 @@ export default function SellProductPage() {
 					: "standard",
 				winner_id: null,
 				shipping_available: shippingAvailable,
+				pickup_available: pickupAvailable,
 			}).select("id").single();
 
 			if (productError) throw new Error(productError.message);
@@ -644,6 +656,7 @@ export default function SellProductPage() {
 			setSelectedImages([]);
 			setIsAuction(false);
 			setShippingAvailable(true);
+			setPickupAvailable(true);
 			setIsPublished(true);
 			const publicationMessage = moderationStatus === "approved"
 				? isPublished ? "El producto se publicó correctamente." : "El producto quedó guardado como borrador."
@@ -957,18 +970,34 @@ export default function SellProductPage() {
 									)}
 								</div>
 
-								<div className="space-y-3">
-									<label className="flex items-center gap-2 text-sm text-foreground">
-										<input type="checkbox" checked={shippingAvailable} onChange={(event) => setShippingAvailable(event.target.checked)} className="h-4 w-4 accent-brand-600" />
-										Envío disponible
+								<fieldset className="space-y-3">
+									<legend className="text-sm font-medium text-foreground">Tipos de entrega disponibles</legend>
+									<label className="flex items-start gap-2 text-sm text-foreground">
+										<input type="checkbox" checked={shippingAvailable} onChange={(event) => setShippingAvailable(event.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
+										<span>
+											<span className="block font-medium">{DELIVERY_METHODS.standard.label}</span>
+											<span className="text-muted-foreground">{DELIVERY_METHODS.standard.description}</span>
+										</span>
 									</label>
-                                    {/*
+									<label className="flex items-start gap-2 text-sm text-foreground">
+										<input type="checkbox" checked={pickupAvailable} onChange={(event) => setPickupAvailable(event.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
+										<span>
+											<span className="block font-medium">{DELIVERY_METHODS.pickup.label}</span>
+											<span className="text-muted-foreground">{DELIVERY_METHODS.pickup.description}</span>
+										</span>
+									</label>
+									{hasAttemptedSubmit && !shippingAvailable && !pickupAvailable && (
+										<p role="alert" className="text-sm text-red-700">
+											Selecciona al menos un tipo de entrega.
+										</p>
+									)}
+								</fieldset>
+								{/*
 									<label className="flex items-center gap-2 text-sm text-foreground">
 										<input type="checkbox" checked={isPublished} onChange={(event) => setIsPublished(event.target.checked)} className="h-4 w-4 accent-brand-600" />
 										Publicar inmediatamente
 									</label>
-                                    */}
-								</div>
+								*/}
 
 								<div className="flex justify-end">
 									<Button type="submit" disabled={saving}>
@@ -1018,7 +1047,7 @@ export default function SellProductPage() {
 								</div>
 								<div className="flex flex-wrap justify-between gap-2 border-t border-border pt-3 text-sm text-muted-foreground">
 									<span>Stock: {stock || "0"}</span>
-									<span>{shippingAvailable ? "Envío disponible" : "Sin envío"}</span>
+									<span>{deliverySummary || "Sin tipo de entrega"}</span>
 								</div>
 								{slug && <p className="break-all border-t border-border pt-3 text-xs text-muted-foreground">/{slug}</p>}
 							</div>

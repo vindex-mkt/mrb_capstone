@@ -28,6 +28,8 @@ type CatalogProduct = {
     stock: number | null;
     seller_id: string;
     store_id: number | null;
+    shipping_available: boolean | null;
+    pickup_available: boolean | null;
     condition: string | null;
     category_id: string | null;
     created_at: string;
@@ -93,6 +95,8 @@ function ShopCatalog() {
                 stock: Math.floor(product.stock ?? 0),
                 seller_id: product.seller_id,
                 store_id: product.store_id,
+                shipping_available: product.shipping_available,
+                pickup_available: product.pickup_available,
             })) {
                 showToast(MAX_CART_MERCHANTS_MESSAGE, "error");
             }
@@ -119,7 +123,7 @@ function ShopCatalog() {
             const [productResult, categoryResult] = await Promise.all([
                 supabase
                     .from("products")
-                    .select("id, name, slug, description, price, discount_price, offer_ends_at, images, stock, seller_id, store_id, condition, category_id, created_at")
+                    .select("id, name, slug, description, price, discount_price, offer_ends_at, images, stock, seller_id, store_id, shipping_available, pickup_available, condition, category_id, created_at")
                     .eq("moderation_status", "approved")
                     .in("status", ["active", "true"])
                     .in("sale_type", ["direct", "fixed_price"])
