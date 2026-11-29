@@ -127,6 +127,7 @@ export async function getProductById(productId: number): Promise<ProductListing 
 		`)
 		.eq("id", productId)
 		.eq("moderation_status", "approved")
+		.in("status", ["active", "true"])
 		.single();
 
 	if (error) {
@@ -259,6 +260,8 @@ export async function getAuctionById(productId: number): Promise<AuctionProduct 
 		`)
 		.eq("id", productId)
 		.eq("sale_type", "auction")
+		.eq("moderation_status", "approved")
+		.in("status", ["active", "true"])
 		.maybeSingle();
 
 	if (error) {
