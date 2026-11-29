@@ -35,7 +35,13 @@ type CatalogProduct = {
 
 type ProductCategory = { id: string; name: string };
 
-const conditions = ["Nuevo", "Usado", "Reacondicionado"];
+const conditions = [
+    "Nuevo",
+    "Como nuevo",
+    "Usado - buen estado",
+    "Usado - aceptable",
+    "Para piezas",
+];
 const fallbackImage = "https://picsum.photos/seed/vindex-catalog/640/640";
 const normalizeSearchText = (value: string) =>
     value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-CL");
@@ -207,10 +213,10 @@ function ShopCatalog() {
                                 </fieldset>
                                 <div className="space-y-2">
                                     <Label htmlFor="catalog-condition">Condición</Label>
-                                      <Select id="catalog-condition" value={condition} onChange={(event) => setCondition(event.target.value)} className="h-10 rounded-lg focus-visible:ring-2 focus-visible:ring-brand-600">
+                                    <Select id="catalog-condition" value={condition} onChange={(event) => setCondition(event.target.value)} className="h-10 rounded-lg focus-visible:ring-2 focus-visible:ring-brand-600">
                                         <option value="">Todas las condiciones</option>
                                         {conditions.map((value) => <option key={value} value={value}>{value}</option>)}
-                                      </Select>
+                                    </Select>
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="catalog-category">Categoría</Label>
