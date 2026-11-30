@@ -60,7 +60,7 @@ export default function ProductCard({
           src={image}
           alt={name}
           loading="lazy"
-          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+          className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105"
         />
 
         {discount && (

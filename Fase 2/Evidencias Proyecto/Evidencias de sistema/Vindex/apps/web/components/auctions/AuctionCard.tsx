@@ -16,7 +16,7 @@ export default function AuctionCard({ auction }: { auction: AuctionProduct }) {
     >
       <Card className="h-full gap-0 py-0 transition hover:-translate-y-1 hover:shadow-lg">
         <div className="relative aspect-[4/3] overflow-hidden bg-muted">
-          <img src={image} alt={name} loading="lazy" className="h-full w-full object-cover" />
+          <img src={image} alt={name} loading="lazy" className="h-full w-full object-cover object-top" />
           <Badge className="absolute left-3 top-3 bg-accent-600 text-white">Subasta</Badge>
         </div>
         <CardContent className="flex flex-1 flex-col gap-3 p-4">
